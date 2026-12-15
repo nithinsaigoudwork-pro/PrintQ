@@ -1,0 +1,18 @@
+# Java / Maven
+backend/target/
+*.jar
+*.war
+*.class
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment & Local Data
+.env
+.env.local
+*.log
+.printq-local-storage/
+playwright-report/
+test-results/

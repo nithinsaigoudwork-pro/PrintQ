@@ -1,0 +1,14 @@
+spring:
+  flyway:
+    enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+app:
+  jwt:
+    secret: test-secret-key-for-printq-integration-tests-32chars
+    expiration-ms: 3600000
+  storage:
+    mode: local
+    local-dir: target/test-storage
