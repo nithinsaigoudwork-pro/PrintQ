@@ -18,6 +18,7 @@ import type {
   ShopPricing,
   ShopProfile,
 } from '../types/api';
+import { apiUrl } from './config';
 
 const TOKEN_STORAGE_KEY = 'printq_shop_token';
 
@@ -66,7 +67,7 @@ async function request<T>(path: string, init: RequestInit = {}, auth = false): P
     }
   }
 
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(apiUrl(path), { ...init, headers });
   if (!res.ok) {
     let payload: ApiErrorPayload = {
       status: res.status,
@@ -164,7 +165,7 @@ export const api = {
   ): Promise<void> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('PUT', uploadUrl, true);
+      xhr.open('PUT', apiUrl(uploadUrl), true);
       Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
 
       xhr.upload.onprogress = (ev) => {
@@ -352,7 +353,7 @@ export const api = {
     const params = new URLSearchParams({ mode });
     if (period) params.set('period', period);
     const token = getAuthToken();
-    const res = await fetch(`/api/shop/sales/export?${params.toString()}`, {
+    const res = await fetch(apiUrl(`/api/shop/sales/export?${params.toString()}`), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {

@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, formatRupees } from '../lib/api';
+import { apiUrl } from '../lib/config';
 import { openRazorpayCheckout } from '../lib/razorpayCheckout';
 import type { OrderStatus, PublicOrder } from '../types/api';
 import { OfflineBanner } from '../components/OfflineBanner';
@@ -49,7 +50,7 @@ export default function OrderTrackingPage() {
 
   useEffect(() => {
     if (!guestToken) return;
-    const es = new EventSource(`/api/public/orders/${encodeURIComponent(guestToken)}/events`);
+    const es = new EventSource(apiUrl(`/api/public/orders/${encodeURIComponent(guestToken)}/events`));
     es.addEventListener('order-updated', (ev) => {
       try {
         const updated = JSON.parse((ev as MessageEvent).data) as PublicOrder;

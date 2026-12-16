@@ -19,15 +19,33 @@ export default function AuthPage() {
     setError(null);
     setLoading(true);
     try {
+      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedSlug = slug.trim().toLowerCase();
       const res =
         mode === 'login'
-          ? await api.login({ email, password })
-          : await api.register({ email, password, shopName, slug: slug.toLowerCase().trim() });
+          ? await api.login({ email: normalizedEmail, password })
+          : await api.register({
+              email: normalizedEmail,
+              password,
+              shopName: shopName.trim(),
+              slug: normalizedSlug,
+            });
       setAuthToken(res.token);
       navigate('/dashboard');
     } catch (err) {
       if (err instanceof ApiError) {
-        setError(err.message);
+        if (err.fields && Object.keys(err.fields).length > 0) {
+          const details = Object.entries(err.fields)
+            .map(([field, msg]) => `${field}: ${msg}`)
+            .join(' • ');
+          setError(details);
+        } else if (err.status === 403) {
+          setError(
+            'Request blocked (403). Ensure CORS_ALLOWED_ORIGINS on the backend includes this site URL.'
+          );
+        } else {
+          setError(err.message);
+        }
       } else {
         setError('Something went wrong. Please try again.');
       }
@@ -134,11 +152,16 @@ export default function AuthPage() {
                       pattern="^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$"
                       title="3-60 lowercase letters, numbers, or hyphens"
                       value={slug}
-                      onChange={(e) => setSlug(e.target.value)}
+                      onChange={(e) =>
+                        setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))
+                      }
                       placeholder="campus-copy"
                       className="flex-1 bg-transparent px-3 py-2.5 text-sm focus:outline-none"
                     />
                   </div>
+                  <p className="mt-1 text-[11px] text-[#111312]/55">
+                    3–60 lowercase letters, numbers, or hyphens (no spaces)
+                  </p>
                 </div>
               </>
             )}

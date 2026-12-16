@@ -136,4 +136,60 @@ class AuthAndShopIntegrationTest {
                 .andExpect(jsonPath("$.pricing.bwSinglePaise").value(250))
                 .andExpect(jsonPath("$.ownerEmail").doesNotExist());
     }
+
+    @Test
+    void healthEndpointSecurityHeadersAndCorsAuthChecks() throws Exception {
+        // 1. /health returns UP with security headers
+        mockMvc.perform(get("/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"));
+
+        // 2. OPTIONS preflight and POST /api/auth/register from Vercel origin succeed even with stale Bearer header
+        mockMvc.perform(options("/api/auth/register")
+                        .header("Origin", "https://print-q-snowy.vercel.app")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "Authorization, Content-Type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://print-q-snowy.vercel.app"));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .header("Origin", "https://print-q-snowy.vercel.app")
+                        .header("Authorization", "Bearer stale.invalid.token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "cors@printq.test",
+                                  "password": "Password123!",
+                                  "shopName": "CORS Shop",
+                                  "slug": "cors-shop"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://print-q-snowy.vercel.app"))
+                .andExpect(jsonPath("$.token").isNotEmpty());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .header("Origin", "http://localhost:5173")
+                        .header("Authorization", "Bearer stale.invalid.token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"cors@printq.test\",\"password\":\"Password123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
+
+        // 3. Disallowed origin is rejected with 403
+        mockMvc.perform(post("/api/auth/register")
+                        .header("Origin", "https://evil.example")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "evil@printq.test",
+                                  "password": "Password123!",
+                                  "shopName": "Evil Shop",
+                                  "slug": "evil-shop"
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+    }
 }

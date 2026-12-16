@@ -24,6 +24,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, ApiError, clearAuthToken, formatRupees, getAuthToken } from '../lib/api';
+import { apiUrl, getPublicBaseUrl } from '../lib/config';
 import type {
   DailySummary,
   OrderStatus,
@@ -143,7 +144,7 @@ export default function DashboardPage({
       setPricing(data.pricing);
       setRpConfigured(rpSettings.configured);
       if (rpSettings.keyId) setRpKeyId(rpSettings.keyId);
-      const url = `${window.location.origin}/s/${data.slug}`;
+      const url = `${getPublicBaseUrl()}/s/${data.slug}`;
       const qr = await QRCode.toDataURL(url, { width: 240, margin: 2 });
       setQrDataUrl(qr);
     } catch (err) {
@@ -173,7 +174,7 @@ export default function DashboardPage({
     const token = getAuthToken();
     if (!shop || !token) return;
 
-    const es = new EventSource(`/api/shop/orders/events?token=${encodeURIComponent(token)}`);
+    const es = new EventSource(apiUrl(`/api/shop/orders/events?token=${encodeURIComponent(token)}`));
     es.addEventListener('new-order', () => {
       if (soundRef.current) {
         playNewOrderChime();
@@ -280,7 +281,7 @@ export default function DashboardPage({
     setError(null);
     try {
       const { url } = await api.getPrintFileUrl(orderId, fileId);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      window.open(apiUrl(url), '_blank', 'noopener,noreferrer');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to open print file');
     }
@@ -288,7 +289,7 @@ export default function DashboardPage({
 
   function handleCopyLink() {
     if (!shop) return;
-    const url = `${window.location.origin}/s/${shop.slug}`;
+    const url = `${getPublicBaseUrl()}/s/${shop.slug}`;
     navigator.clipboard.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -327,7 +328,7 @@ export default function DashboardPage({
     );
   }
 
-  const publicUrl = `${window.location.origin}/s/${shop.slug}`;
+  const publicUrl = `${getPublicBaseUrl()}/s/${shop.slug}`;
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#111312] flex flex-col font-sans">

@@ -6,6 +6,9 @@ spring:
       ddl-auto: validate
 
 app:
+  public-base-url: https://printq-test.vercel.app
+  cors:
+    allowed-origins: http://localhost:5173/,https://print-q-snowy.vercel.app,https://*.vercel.app
   jwt:
     secret: test-secret-key-for-printq-integration-tests-32chars
     expiration-ms: 3600000

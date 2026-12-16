@@ -11,7 +11,8 @@ frontend/.vite/
 
 # Environment & Local Data
 .env
-.env.local
+.env.*
+!.env.example
 *.log
 .printq-local-storage/
 playwright-report/
