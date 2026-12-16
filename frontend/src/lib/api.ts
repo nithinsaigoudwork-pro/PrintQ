@@ -179,7 +179,14 @@ export const api = {
           onProgress(100);
           resolve();
         } else {
-          reject(new Error(`Upload failed (${xhr.status})`));
+          let msg = `Upload failed (${xhr.status})`;
+          try {
+            const parsed = JSON.parse(xhr.responseText);
+            if (parsed?.message) msg = parsed.message;
+          } catch {
+            // ignore non-JSON body
+          }
+          reject(new Error(msg));
         }
       };
 

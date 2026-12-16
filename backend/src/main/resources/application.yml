@@ -1,6 +1,8 @@
 server:
   port: ${PORT:8080}
   forward-headers-strategy: framework
+  tomcat:
+    max-swallow-size: 30MB
 
 spring:
   application:
