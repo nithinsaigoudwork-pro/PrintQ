@@ -112,9 +112,23 @@ export default function ShopCustomerPage() {
       updateItem(localId, { uploadStatus: 'uploading', progress: 0, uploadError: null });
       try {
         const init = await api.initUpload(slug, file);
-        await api.uploadToPresignedUrl(init.uploadUrl, file, init.headers, (pct) => {
-          updateItem(localId, { progress: pct });
-        });
+        try {
+          await api.uploadToPresignedUrl(init.uploadUrl, file, init.headers, (pct) => {
+            updateItem(localId, { progress: pct });
+          });
+        } catch (directErr) {
+          if (!init.fallbackUploadUrl || init.fallbackUploadUrl === init.uploadUrl) {
+            throw directErr;
+          }
+          await api.uploadToPresignedUrl(
+            init.fallbackUploadUrl,
+            file,
+            { 'Content-Type': file.type || 'application/octet-stream' },
+            (pct) => {
+              updateItem(localId, { progress: pct });
+            }
+          );
+        }
         const confirmed = await api.confirmUpload(slug, init.objectKey);
         updateItem(localId, {
           uploadStatus: 'ready',
@@ -154,9 +168,23 @@ export default function ShopCustomerPage() {
       });
       try {
         const init = await api.initUpload(slug, file);
-        await api.uploadToPresignedUrl(init.uploadUrl, file, init.headers, (pct) => {
-          updateItem(localId, { backProgress: pct });
-        });
+        try {
+          await api.uploadToPresignedUrl(init.uploadUrl, file, init.headers, (pct) => {
+            updateItem(localId, { backProgress: pct });
+          });
+        } catch (directErr) {
+          if (!init.fallbackUploadUrl || init.fallbackUploadUrl === init.uploadUrl) {
+            throw directErr;
+          }
+          await api.uploadToPresignedUrl(
+            init.fallbackUploadUrl,
+            file,
+            { 'Content-Type': file.type || 'application/octet-stream' },
+            (pct) => {
+              updateItem(localId, { backProgress: pct });
+            }
+          );
+        }
         const confirmed = await api.confirmUpload(slug, init.objectKey);
         updateItem(localId, {
           backStatus: 'ready',

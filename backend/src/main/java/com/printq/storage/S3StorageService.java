@@ -63,7 +63,6 @@ public class S3StorageService implements StorageService {
                 .bucket(bucket)
                 .key(objectKey)
                 .contentType(contentType)
-                .contentLength(contentLength)
                 .build();
 
         PutObjectPresignRequest presignReq = PutObjectPresignRequest.builder()

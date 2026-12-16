@@ -25,6 +25,15 @@ public class PublicUploadController {
         return uploadService.initUpload(slug, request, clientIp);
     }
 
+    @PutMapping("/uploads/direct")
+    public void directUpload(
+            @PathVariable String slug,
+            @RequestParam String key,
+            @RequestBody byte[] body,
+            HttpServletRequest httpRequest) {
+        uploadService.directUpload(slug, key, body, extractClientIp(httpRequest));
+    }
+
     @PostMapping("/uploads/confirm")
     public ConfirmUploadResponse confirmUpload(
             @PathVariable String slug,

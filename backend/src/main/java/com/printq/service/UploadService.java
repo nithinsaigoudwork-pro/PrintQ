@@ -10,6 +10,8 @@ import com.printq.storage.StorageService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -65,7 +67,25 @@ public class UploadService {
         String objectKey = "shops/" + shop.getId() + "/tmp/" + UUID.randomUUID();
         StorageService.PresignedUpload presigned =
                 storageService.createPresignedUpload(objectKey, req.contentType(), req.sizeBytes());
-        return new InitUploadResponse(presigned.objectKey(), presigned.uploadUrl(), presigned.headers());
+        String fallbackUrl = "/api/public/shops/" + shop.getSlug()
+                + "/uploads/direct?key=" + URLEncoder.encode(objectKey, StandardCharsets.UTF_8);
+        return new InitUploadResponse(presigned.objectKey(), presigned.uploadUrl(), presigned.headers(), fallbackUrl);
+    }
+
+    public void directUpload(String slug, String objectKey, byte[] body, String clientIp) {
+        rateLimiter.checkLimit("upload-direct:" + clientIp, 30, 60);
+        Shop shop = findOpenShop(slug);
+        String expectedPrefix = "shops/" + shop.getId() + "/tmp/";
+        if (objectKey == null || !objectKey.startsWith(expectedPrefix)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INVALID_OBJECT_KEY",
+                    "Upload key does not belong to this shop");
+        }
+        if (body == null || body.length == 0 || body.length > FileMagicValidator.MAX_FILE_BYTES) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE",
+                    "Uploaded file must be between 1 byte and 25 MB");
+        }
+        String detectedMime = magicValidator.detectAndValidateMime(body);
+        storageService.putBytes(objectKey, body, detectedMime);
     }
 
     public ConfirmUploadResponse confirmUpload(String slug, ConfirmUploadRequest req) {

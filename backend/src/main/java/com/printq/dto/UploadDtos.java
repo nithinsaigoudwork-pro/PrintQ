@@ -51,7 +51,8 @@ public final class UploadDtos {
     public record InitUploadResponse(
             String objectKey,
             String uploadUrl,
-            Map<String, String> headers
+            Map<String, String> headers,
+            String fallbackUploadUrl
     ) {}
 
     public record ConfirmUploadRequest(

@@ -94,6 +94,7 @@ class UploadAndComposerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.objectKey").isNotEmpty())
                 .andExpect(jsonPath("$.uploadUrl").isNotEmpty())
+                .andExpect(jsonPath("$.fallbackUploadUrl").isNotEmpty())
                 .andReturn();
 
         JsonNode initJson = objectMapper.readTree(initRes.getResponse().getContentAsString());
@@ -161,6 +162,31 @@ class UploadAndComposerIntegrationTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalPaise").value(800));
+
+        // 6. Direct fallback upload endpoint works too
+        MvcResult fbInit = mockMvc.perform(post("/api/public/shops/upload-test-shop/uploads/init")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "filename": "fallback.pdf",
+                                  "contentType": "application/pdf",
+                                  "sizeBytes": %d
+                                }
+                                """.formatted(pdfBytes.length)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode fbJson = objectMapper.readTree(fbInit.getResponse().getContentAsString());
+        mockMvc.perform(put(URI.create(fbJson.get("fallbackUploadUrl").asText()))
+                        .contentType(MediaType.APPLICATION_PDF)
+                        .content(pdfBytes))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/public/shops/upload-test-shop/uploads/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"objectKey\": \"" + fbJson.get("objectKey").asText() + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalPages").value(3));
     }
 
     @Test

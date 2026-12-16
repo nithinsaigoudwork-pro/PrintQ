@@ -52,6 +52,7 @@ export interface InitUploadResponse {
   objectKey: string;
   uploadUrl: string;
   headers: Record<string, string>;
+  fallbackUploadUrl?: string;
 }
 
 export interface ConfirmUploadResponse {
