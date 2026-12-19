@@ -25,8 +25,10 @@ import {
 } from 'lucide-react';
 import { api, ApiError, clearAuthToken, formatRupees, getAuthToken } from '../lib/api';
 import { apiUrl, getPublicBaseUrl } from '../lib/config';
+import { PrintError, printOrderFile } from '../lib/printFile';
 import type {
   DailySummary,
+  OrderFileItem,
   OrderStatus,
   PagedOrders,
   ShopOrder,
@@ -91,6 +93,12 @@ export default function DashboardPage({
   const [cancelTarget, setCancelTarget] = useState<ShopOrder | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
+
+  // Print state
+  const [printingFileIds, setPrintingFileIds] = useState<Record<string, boolean>>({});
+  const [printToast, setPrintToast] = useState<{ message: string; downloadUrl?: string } | null>(
+    null
+  );
 
   // Settings state
   const [savingStatus, setSavingStatus] = useState(false);
@@ -284,6 +292,29 @@ export default function DashboardPage({
       window.open(apiUrl(url), '_blank', 'noopener,noreferrer');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to open print file');
+    }
+  }
+
+  async function handlePrintFile(orderId: string, file: OrderFileItem) {
+    if (printingFileIds[file.id]) return;
+    setPrintToast(null);
+    setPrintingFileIds((prev) => ({ ...prev, [file.id]: true }));
+    try {
+      await printOrderFile(orderId, file);
+    } catch (err) {
+      if (err instanceof PrintError) {
+        setPrintToast({ message: err.message, downloadUrl: err.downloadUrl });
+      } else {
+        setPrintToast({
+          message: err instanceof Error ? err.message : 'Failed to print file.',
+        });
+      }
+    } finally {
+      setPrintingFileIds((prev) => {
+        const next = { ...prev };
+        delete next[file.id];
+        return next;
+      });
     }
   }
 
@@ -558,6 +589,43 @@ export default function DashboardPage({
               </button>
             </div>
 
+            <p className="text-xs text-[#111312]/65 flex items-center gap-1.5">
+              <Printer className="w-3.5 h-3.5 text-[#143A26] shrink-0" />
+              <span>
+                The browser print dialog lets you choose the printer, copies, and page range.
+              </span>
+            </p>
+
+            {printToast && (
+              <div
+                role="alert"
+                className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800 flex flex-wrap items-center justify-between gap-3"
+              >
+                <span>{printToast.message}</span>
+                <div className="flex items-center gap-2">
+                  {printToast.downloadUrl && (
+                    <a
+                      href={printToast.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#111312] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#143A26] transition"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#B8F227]" />
+                      Download
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPrintToast(null)}
+                    className="rounded-full px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+
             {queueLoading && !ordersPage && (
               <div className="bg-white rounded-3xl border border-[#111312]/10 p-12 flex justify-center">
                 <Loader2 className="w-6 h-6 animate-spin text-[#143A26]" />
@@ -634,17 +702,32 @@ export default function DashboardPage({
                           </div>
 
                           {f.fileAvailable ? (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenFile(order.id, f.id)}
-                              className="inline-flex items-center gap-2 rounded-full bg-[#111312] px-4 py-2 text-xs font-semibold text-white hover:bg-[#143A26] transition"
-                            >
-                              <FileText className="w-3.5 h-3.5 text-[#B8F227]" />
-                              <span>Open Print File</span>
-                              <span className="hidden sm:inline text-[10px] text-white/65 font-normal">
-                                • Signed PDF/Image
-                              </span>
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={Boolean(printingFileIds[f.id])}
+                                onClick={() => handlePrintFile(order.id, f)}
+                                className="inline-flex items-center gap-2 rounded-full bg-[#B8F227] px-4 py-2 text-xs font-bold text-[#111312] hover:bg-[#A6E01A] disabled:opacity-60 disabled:cursor-not-allowed transition"
+                              >
+                                {printingFileIds[f.id] ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Printer className="w-3.5 h-3.5" />
+                                )}
+                                <span>{printingFileIds[f.id] ? 'Preparing…' : 'Print'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenFile(order.id, f.id)}
+                                className="inline-flex items-center gap-2 rounded-full bg-[#111312] px-4 py-2 text-xs font-semibold text-white hover:bg-[#143A26] transition"
+                              >
+                                <FileText className="w-3.5 h-3.5 text-[#B8F227]" />
+                                <span>Open Print File</span>
+                                <span className="hidden sm:inline text-[10px] text-white/65 font-normal">
+                                  • Signed PDF/Image
+                                </span>
+                              </button>
+                            </div>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-medium text-emerald-700">
                               <ShieldCheck className="w-3.5 h-3.5" />

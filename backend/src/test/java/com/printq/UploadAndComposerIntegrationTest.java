@@ -26,9 +26,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -202,6 +205,118 @@ class UploadAndComposerIntegrationTest {
         try (PDDocument doc = Loader.loadPDF(passportPdf)) {
             assertEquals(1, doc.getNumberOfPages());
         }
+    }
+
+    @Test
+    void shopOwnerPrintFileAccessControl() throws Exception {
+        MvcResult shopARes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "printa@printq.test",
+                                  "password": "Password123!",
+                                  "shopName": "Print Shop A",
+                                  "slug": "print-shop-a"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String shopAToken = objectMapper.readTree(shopARes.getResponse().getContentAsString()).get("token").asText();
+
+        MvcResult shopBRes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "printb@printq.test",
+                                  "password": "Password123!",
+                                  "shopName": "Print Shop B",
+                                  "slug": "print-shop-b"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String shopBToken = objectMapper.readTree(shopBRes.getResponse().getContentAsString()).get("token").asText();
+
+        byte[] pdfBytes = createSamplePdf(2);
+
+        MvcResult initRes = mockMvc.perform(post("/api/public/shops/print-shop-a/uploads/init")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "filename": "doc.pdf",
+                                  "contentType": "application/pdf",
+                                  "sizeBytes": %d
+                                }
+                                """.formatted(pdfBytes.length)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode initJson = objectMapper.readTree(initRes.getResponse().getContentAsString());
+        String objectKey = initJson.get("objectKey").asText();
+
+        mockMvc.perform(put(URI.create(initJson.get("uploadUrl").asText()))
+                        .contentType(MediaType.APPLICATION_PDF)
+                        .content(pdfBytes))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/public/shops/print-shop-a/uploads/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"objectKey\": \"" + objectKey + "\"}"))
+                .andExpect(status().isOk());
+
+        MvcResult orderRes = mockMvc.perform(post("/api/public/shops/print-shop-a/orders")
+                        .header("Idempotency-Key", "idem-print-access-001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerName": "Guest",
+                                  "paymentMethod": "PAY_AT_COUNTER",
+                                  "files": [
+                                    {
+                                      "objectKey": "%s",
+                                      "originalFilename": "doc.pdf",
+                                      "mode": "STANDARD",
+                                      "copies": 1,
+                                      "colorMode": "BW",
+                                      "sided": "SINGLE",
+                                      "paperSize": "A4",
+                                      "orientation": "PORTRAIT",
+                                      "pageRange": "all"
+                                    }
+                                  ]
+                                }
+                                """.formatted(objectKey)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode orderJson = objectMapper.readTree(orderRes.getResponse().getContentAsString());
+        String orderId = orderJson.get("id").asText();
+        String fileId = orderJson.get("files").get(0).get("id").asText();
+
+        // Logged-out / customer user cannot access either endpoint
+        mockMvc.perform(get("/api/shop/orders/{orderId}/files/{fileId}/url", orderId, fileId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/shop/orders/{orderId}/files/{fileId}/content", orderId, fileId))
+                .andExpect(status().isUnauthorized());
+
+        // Different shop owner cannot access Shop A's file
+        mockMvc.perform(get("/api/shop/orders/{orderId}/files/{fileId}/url", orderId, fileId)
+                        .header("Authorization", "Bearer " + shopBToken))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/shop/orders/{orderId}/files/{fileId}/content", orderId, fileId)
+                        .header("Authorization", "Bearer " + shopBToken))
+                .andExpect(status().isNotFound());
+
+        // Owning shop can get signed URL and content bytes
+        mockMvc.perform(get("/api/shop/orders/{orderId}/files/{fileId}/url", orderId, fileId)
+                        .header("Authorization", "Bearer " + shopAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").isNotEmpty());
+
+        MvcResult contentRes = mockMvc.perform(get("/api/shop/orders/{orderId}/files/{fileId}/content", orderId, fileId)
+                        .header("Authorization", "Bearer " + shopAToken))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PDF))
+                .andReturn();
+        assertArrayEquals(pdfBytes, contentRes.getResponse().getContentAsByteArray());
     }
 
     private static byte[] createSamplePdf(int pages) throws IOException {

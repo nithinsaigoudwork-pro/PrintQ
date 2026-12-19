@@ -380,6 +380,38 @@ public class OrderService {
         return storageService.createPresignedDownloadUrl(targetKey, downloadName);
     }
 
+    public record PrintFileContent(byte[] bytes, String contentType, String filename) {}
+
+    /**
+     * Read-only fallback stream for browser printing when direct S3 fetch is blocked by bucket CORS.
+     * Strictly scoped to the authenticated shop owner's order.
+     */
+    @Transactional(readOnly = true)
+    public PrintFileContent readPrintReadyFile(UUID shopId, UUID orderId, UUID fileId) {
+        PrintOrder order = orderRepository.findByIdAndShopId(orderId, shopId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Order not found"));
+
+        OrderFile file = order.getFiles().stream()
+                .filter(f -> f.getId().equals(fileId))
+                .findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND", "File not found"));
+
+        String targetKey = file.getCompositeS3Key() != null ? file.getCompositeS3Key() : file.getS3Key();
+        if (targetKey == null) {
+            throw new ApiException(HttpStatus.GONE, "FILE_DELETED",
+                    "File has already been deleted after collection or expiry");
+        }
+
+        boolean isComposite = file.getCompositeS3Key() != null;
+        String contentType = isComposite ? "application/pdf" : file.getMimeType();
+        String filename = isComposite
+                ? order.getTokenNumber() + "-" + file.getMode().name().toLowerCase() + ".pdf"
+                : order.getTokenNumber() + "-" + file.getOriginalFilename();
+
+        byte[] bytes = storageService.readAllBytes(targetKey);
+        return new PrintFileContent(bytes, contentType, filename);
+    }
+
     private static void validateTransition(OrderStatus current, OrderStatus next) {
         if (current == OrderStatus.AWAITING_PAYMENT || current == OrderStatus.COLLECTED || current == OrderStatus.CANCELLED) {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION",

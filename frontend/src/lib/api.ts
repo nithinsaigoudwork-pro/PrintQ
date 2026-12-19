@@ -283,6 +283,29 @@ export const api = {
     );
   },
 
+  async getPrintFileBlob(orderId: string, fileId: string): Promise<Blob> {
+    const token = getAuthToken();
+    const res = await fetch(
+      apiUrl(`/api/shop/orders/${encodeURIComponent(orderId)}/files/${encodeURIComponent(fileId)}/content`),
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }
+    );
+    if (!res.ok) {
+      throw new ApiError({
+        status: res.status,
+        code: res.status === 410 ? 'FILE_DELETED' : res.status === 401 ? 'UNAUTHORIZED' : 'HTTP_ERROR',
+        message:
+          res.status === 410
+            ? 'File has already been deleted or expired.'
+            : res.status === 401
+              ? 'Session expired. Please sign in again.'
+              : `Failed to load file (${res.status})`,
+      });
+    }
+    return res.blob();
+  },
+
   getRazorpaySettings() {
     return request<RazorpaySettings>('/api/shop/razorpay', {}, true);
   },
