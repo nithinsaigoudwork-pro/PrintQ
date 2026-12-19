@@ -25,13 +25,24 @@ public interface PrintOrderRepository extends JpaRepository<PrintOrder, UUID> {
     @EntityGraph(attributePaths = "files")
     Optional<PrintOrder> findByIdAndShopId(UUID id, UUID shopId);
 
-    @EntityGraph(attributePaths = "files")
-    Page<PrintOrder> findByShopIdAndStatusInOrderByCreatedAtDesc(
+    @Query("""
+            SELECT o.id FROM PrintOrder o
+            WHERE o.shopId = :shopId AND o.status IN :statuses
+            ORDER BY o.createdAt DESC
+            """)
+    Page<UUID> findIdsByShopIdAndStatusIn(
             UUID shopId, Collection<OrderStatus> statuses, Pageable pageable);
 
-    @EntityGraph(attributePaths = "files")
-    Page<PrintOrder> findByShopIdAndStatusOrderByCreatedAtDesc(
+    @Query("""
+            SELECT o.id FROM PrintOrder o
+            WHERE o.shopId = :shopId AND o.status = :status
+            ORDER BY o.createdAt DESC
+            """)
+    Page<UUID> findIdsByShopIdAndStatus(
             UUID shopId, OrderStatus status, Pageable pageable);
+
+    @EntityGraph(attributePaths = "files")
+    List<PrintOrder> findByIdIn(Collection<UUID> ids);
 
     @Query("""
             SELECT o FROM PrintOrder o

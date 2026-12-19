@@ -243,10 +243,22 @@ export const api = {
     return request<PublicOrder>(`/api/public/orders/${encodeURIComponent(guestToken)}`);
   },
 
-  listShopOrders(page = 0, size = 20, status?: OrderStatus) {
+  async listShopOrders(page = 0, size = 20, status?: OrderStatus): Promise<PagedOrders> {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (status) params.set('status', status);
-    return request<PagedOrders>(`/api/shop/orders?${params.toString()}`, {}, true);
+    const raw = await request<
+      PagedOrders & {
+        page?: { totalPages?: number; totalElements?: number; number?: number; size?: number };
+      }
+    >(`/api/shop/orders?${params.toString()}`, {}, true);
+    const meta = raw.page ?? raw;
+    return {
+      content: raw.content ?? [],
+      totalPages: meta.totalPages ?? 0,
+      totalElements: meta.totalElements ?? 0,
+      number: meta.number ?? 0,
+      size: meta.size ?? size,
+    };
   },
 
   getDailySummary() {

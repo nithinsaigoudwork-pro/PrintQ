@@ -131,6 +131,17 @@ class OrderLifecycleIntegrationTest {
                         .content("{\"status\":\"PRINTING\"}"))
                 .andExpect(status().isNotFound());
 
+        // Shop A lists paginated orders (VIA_DTO structure + files loaded)
+        mockMvc.perform(get("/api/shop/orders?page=0&size=20")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(orderId))
+                .andExpect(jsonPath("$.content[0].files[0].id").value(fileId))
+                .andExpect(jsonPath("$.page.totalPages").value(1))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.size").value(20));
+
         // Shop A gets print-ready file URL
         mockMvc.perform(get("/api/shop/orders/" + orderId + "/files/" + fileId + "/url")
                         .header("Authorization", "Bearer " + tokenA))

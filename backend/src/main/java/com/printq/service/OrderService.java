@@ -10,6 +10,7 @@ import com.printq.repository.ShopRepository;
 import com.printq.storage.StorageService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,7 +22,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class OrderService {
@@ -219,10 +224,24 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public Page<ShopOrderResponse> listShopOrders(UUID shopId, OrderStatus statusFilter, Pageable pageable) {
-        Page<PrintOrder> page = (statusFilter != null)
-                ? orderRepository.findByShopIdAndStatusOrderByCreatedAtDesc(shopId, statusFilter, pageable)
-                : orderRepository.findByShopIdAndStatusInOrderByCreatedAtDesc(shopId, ACTIVE_STATUSES, pageable);
-        return page.map(this::toShopResponse);
+        Page<UUID> idPage = (statusFilter != null)
+                ? orderRepository.findIdsByShopIdAndStatus(shopId, statusFilter, pageable)
+                : orderRepository.findIdsByShopIdAndStatusIn(shopId, ACTIVE_STATUSES, pageable);
+
+        if (idPage.isEmpty()) {
+            return new PageImpl<>(List.of(), pageable, idPage.getTotalElements());
+        }
+
+        Map<UUID, PrintOrder> ordersById = orderRepository.findByIdIn(idPage.getContent()).stream()
+                .collect(Collectors.toMap(PrintOrder::getId, Function.identity()));
+
+        List<ShopOrderResponse> ordered = idPage.getContent().stream()
+                .map(ordersById::get)
+                .filter(Objects::nonNull)
+                .map(this::toShopResponse)
+                .toList();
+
+        return new PageImpl<>(ordered, pageable, idPage.getTotalElements());
     }
 
     @Transactional(readOnly = true)
