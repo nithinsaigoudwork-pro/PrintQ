@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { api, ApiError, setAuthToken } from '../lib/api';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { PasswordInput } from '../components/PasswordInput';
 
 export default function AuthPage() {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -185,15 +186,14 @@ export default function AuthPage() {
               <label htmlFor="password" className="block text-xs font-semibold text-[#111312]/75 mb-1.5">
                 Password
               </label>
-              <input
+              <PasswordInput
                 id="password"
-                type="password"
                 required
                 minLength={mode === 'register' ? 8 : 1}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-2xl border border-[#111312]/15 bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#143A26]"
               />
             </div>
 
